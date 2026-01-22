@@ -1,0 +1,803 @@
+{
+  "name": "IGEVE - Fluxo Mestre de Compras v1.0",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "igeve-compras",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "81d1abac-2ace-486f-b436-ec438fd2ed27",
+      "name": "Nova Solicitação",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1344,
+        320
+      ],
+      "webhookId": "8cb3b30f-23cf-466b-8c5c-a0fb4b089fc1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sm-value",
+              "name": "salario_minimo",
+              "value": 1518,
+              "type": "number"
+            },
+            {
+              "id": "sm-date",
+              "name": "sm_vigencia",
+              "value": "2025-01-01",
+              "type": "string"
+            },
+            {
+              "id": "limite-pequeno",
+              "name": "limite_pequeno_valor",
+              "value": "={{ 1518 * 2 }}",
+              "type": "number"
+            },
+            {
+              "id": "limite-simplificado",
+              "name": "limite_simplificado",
+              "value": "={{ 1518 * 10 }}",
+              "type": "number"
+            },
+            {
+              "id": "limite-seletivo",
+              "name": "limite_seletivo",
+              "value": "={{ 1518 * 100 }}",
+              "type": "number"
+            },
+            {
+              "id": "input-raw",
+              "name": "solicitacao_raw",
+              "value": "={{ $json.body }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "32d30a7f-22bf-4a21-89eb-a28143ed026e",
+      "name": "Configuração Dinâmica",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1120,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.mensagem || $json.body.descricao || JSON.stringify($json.body) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=Você é um especialista em análise de solicitações de compra do IGEVE (Instituto de Gestão e Valorização da Educação).\n\nSua função é extrair informações estruturadas de solicitações de compra em texto livre.\n\n**CAMPOS A EXTRAIR:**\n1. valor_estimado: número decimal (ex: 5000.00) - se não informado, retorne null\n2. tipo_item: \"material\" | \"servico\" | \"obra\"\n3. descricao_item: descrição sucinta do item/serviço solicitado\n4. unidade_solicitante: nome da unidade que está solicitando\n5. regime: \"normal\" | \"urgencia\" | \"emergencia\" - padrão é \"normal\"\n6. justificativa_urgencia: OBRIGATÓRIO se regime != normal\n7. fornecedor_sugerido: nome do fornecedor se mencionado\n8. prazo_necessidade: data ou prazo mencionado\n9. quantidade: quantidade solicitada se mencionada\n\n**UNIDADES VÁLIDAS DO IGEVE:**\n- Coordenação Administrativa\n- Coordenação Pedagógica\n- Coordenação Financeira\n- Recursos Humanos\n- Tecnologia da Informação\n- Setor de Compras\n- Diretoria\n\n**REGRAS DE EXTRAÇÃO:**\n- Se valor não informado explicitamente, valor_estimado = null\n- Se regime não especificado, assume \"normal\"\n- Justificativas genéricas como \"preciso rápido\" ou \"urgente\" NÃO são justificativas válidas para regime de urgência/emergência\n- Emergência: apenas para risco iminente à vida ou patrimônio\n- Urgência: prazo incompatível com processo normal (justificar)\n- Seja conservador nas estimativas de valor\n\n**IMPORTANTE:**\nRetorne APENAS o JSON estruturado, sem explicações adicionais."
+        }
+      },
+      "id": "4c1af332-3000-4cc9-ad27-b12faab365eb",
+      "name": "Agente Extrator",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -912,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"valor_estimado\": { \"type\": [\"number\", \"null\"], \"description\": \"Valor estimado em reais\" },\n    \"tipo_item\": { \"type\": \"string\", \"enum\": [\"material\", \"servico\", \"obra\"], \"description\": \"Tipo do item solicitado\" },\n    \"descricao_item\": { \"type\": \"string\", \"description\": \"Descrição do item ou serviço\" },\n    \"unidade_solicitante\": { \"type\": \"string\", \"description\": \"Unidade que está solicitando\" },\n    \"regime\": { \"type\": \"string\", \"enum\": [\"normal\", \"urgencia\", \"emergencia\"], \"default\": \"normal\" },\n    \"justificativa_urgencia\": { \"type\": [\"string\", \"null\"], \"description\": \"Justificativa para regime de urgência/emergência\" },\n    \"fornecedor_sugerido\": { \"type\": [\"string\", \"null\"], \"description\": \"Fornecedor sugerido se houver\" },\n    \"prazo_necessidade\": { \"type\": [\"string\", \"null\"], \"description\": \"Prazo ou data de necessidade\" },\n    \"quantidade\": { \"type\": [\"number\", \"null\"], \"description\": \"Quantidade solicitada\" },\n    \"confianca_extracao\": { \"type\": \"number\", \"minimum\": 0, \"maximum\": 1, \"description\": \"Nível de confiança na extração (0-1)\" }\n  },\n  \"required\": [\"tipo_item\", \"descricao_item\", \"regime\", \"confianca_extracao\"]\n}"
+      },
+      "id": "d227cab0-e7f0-48c0-8ac6-830c44537f74",
+      "name": "Parser JSON Extrator",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -848,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classifique esta solicitação de compra conforme o Regulamento de Compras do IGEVE:\n\n**DADOS EXTRAÍDOS:**\n- Valor estimado: R$ {{ $json.output.valor_estimado || 'NÃO INFORMADO' }}\n- Tipo: {{ $json.output.tipo_item || 'Não identificado' }}\n- Descrição: {{ $json.output.descricao_item || 'Sem descrição' }}\n- Unidade: {{ $json.output.unidade_solicitante || 'Não identificada' }}\n- Regime: {{ $json.output.regime || 'normal' }}\n- Justificativa urgência: {{ $json.output.justificativa_urgencia || 'N/A' }}\n- Fornecedor sugerido: {{ $json.output.fornecedor_sugerido || 'Nenhum' }}\n\n**PARÂMETROS VIGENTES:**\n- Salário Mínimo: R$ {{ $('Configuração Dinâmica').item.json.salario_minimo }}\n- Limite Pequeno Valor (até 2 SM): R$ {{ $('Configuração Dinâmica').item.json.limite_pequeno_valor }}\n- Limite Simplificado (2-10 SM): R$ {{ $('Configuração Dinâmica').item.json.limite_simplificado }}\n- Limite Seletivo (10-100 SM): R$ {{ $('Configuração Dinâmica').item.json.limite_seletivo }}\n\nDetermine a modalidade aplicável e os requisitos.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=Você é o Agente Classificador de Modalidade de Compras do IGEVE, baseado no Regulamento de Compras Janeiro 2026.\n\n**MODALIDADES DE COMPRA (conforme Art. 8º e 9º):**\n\n1. **PEQUENO_VALOR** (Art. 8º, I - até 2 Salários Mínimos)\n   - Requisitos: Nenhuma cotação formal obrigatória\n   - Aprovador: Coordenador da área\n   - Documentos: Solicitação justificada\n   - CNDs: Não obrigatórias\n\n2. **SIMPLIFICADO** (Art. 8º, II - de 2 a 10 Salários Mínimos)\n   - Requisitos: Mínimo 3 cotações INFORMAIS (email, telefone, WhatsApp)\n   - Aprovador: Gestão Executiva\n   - Documentos: Mapa de cotações, justificativa\n   - CNDs: Não obrigatórias\n\n3. **SELETIVO** (Art. 8º, III - de 10 a 100 Salários Mínimos)\n   - Requisitos: Mínimo 3 cotações FORMAIS + CNDs completas\n   - Aprovador: Gestão Executiva\n   - Documentos: Termo de Referência, Mapa de Cotações\n   - CNDs OBRIGATÓRIAS: Federal, Estadual, Municipal, Trabalhista, CRF, Contrato Social\n\n4. **GRANDE_VULTO** (Art. 8º, IV - acima de 100 Salários Mínimos)\n   - Requisitos: Projeto básico/executivo, publicação, comissão\n   - Aprovador: Diretoria\n   - Documentos: Projeto completo, edital, CNDs, parecer jurídico\n   - CNDs OBRIGATÓRIAS: Todas + certidão negativa de falência\n\n**EXCEÇÕES (Art. 20 e 21):**\n\n- **EMERGÊNCIA** (Art. 20, I): Situação de RISCO IMINENTE à vida, saúde ou patrimônio\n  - Permite bypass de cotações\n  - Exige: Justificativa técnica detalhada + ratificação posterior\n  - NÃO aceitar justificativas vagas!\n\n- **URGÊNCIA** (Art. 20, II): Prazo incompatível com processo normal\n  - Permite redução de cotações (mínimo 1)\n  - Exige: Comprovação da urgência + cronograma\n\n- **INEXIGIBILIDADE** (Art. 21): Fornecedor exclusivo ou serviço técnico especializado\n  - Lista do Art. 21, X: consultorias, capacitação, assessoria técnica, auditoria\n  - Exige: Comprovação de exclusividade ou notória especialização\n\n**REGRAS DE CLASSIFICAÇÃO:**\n\n1. Se valor_estimado = null → modalidade = \"INDEFINIDO\" com alerta\n2. Se regime = urgencia/emergencia SEM justificativa válida → marcar alerta\n3. Justificativas genéricas (\"preciso rápido\", \"é urgente\") → INVÁLIDAS\n4. Valores no limite exato → usar modalidade SUPERIOR (conservador)\n5. Se fornecedor_sugerido + tipo_item = \"servico\" → avaliar inexigibilidade\n\n**FORMATO DE SAÍDA:**\nRetorne APENAS o JSON estruturado conforme o schema."
+        }
+      },
+      "id": "28331247-17b2-4582-b01e-05f5836b1811",
+      "name": "Agente Classificador",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -576,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"modalidade\": { \n      \"type\": \"string\", \n      \"enum\": [\"PEQUENO_VALOR\", \"SIMPLIFICADO\", \"SELETIVO\", \"GRANDE_VULTO\", \"INDEFINIDO\"],\n      \"description\": \"Modalidade de compra classificada\"\n    },\n    \"faixa_valor\": { \n      \"type\": \"string\",\n      \"description\": \"Descrição da faixa de valor aplicada\"\n    },\n    \"valor_em_sm\": {\n      \"type\": [\"number\", \"null\"],\n      \"description\": \"Valor convertido em salários mínimos\"\n    },\n    \"minimo_cotacoes\": { \n      \"type\": \"number\",\n      \"description\": \"Número mínimo de cotações exigidas\"\n    },\n    \"tipo_cotacao\": { \n      \"type\": \"string\", \n      \"enum\": [\"nenhuma\", \"informal\", \"formal\"],\n      \"description\": \"Tipo de cotação exigida\"\n    },\n    \"documentos_requeridos\": { \n      \"type\": \"array\", \n      \"items\": { \"type\": \"string\" },\n      \"description\": \"Lista de documentos necessários\"\n    },\n    \"aprovador\": { \n      \"type\": \"string\",\n      \"description\": \"Nível de aprovação necessário\"\n    },\n    \"bypass_justificado\": { \n      \"type\": \"boolean\",\n      \"description\": \"Se há bypass de requisitos por exceção\"\n    },\n    \"tipo_excecao\": {\n      \"type\": [\"string\", \"null\"],\n      \"enum\": [\"emergencia\", \"urgencia\", \"inexigibilidade\", null],\n      \"description\": \"Tipo de exceção aplicada se houver\"\n    },\n    \"motivo_bypass\": { \n      \"type\": [\"string\", \"null\"],\n      \"description\": \"Motivo do bypass se aplicável\"\n    },\n    \"cnds_necessarias\": { \n      \"type\": \"boolean\",\n      \"description\": \"Se CNDs são obrigatórias\"\n    },\n    \"lista_cnds\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" },\n      \"description\": \"Lista de CNDs necessárias\"\n    },\n    \"alerta\": { \n      \"type\": [\"string\", \"null\"],\n      \"description\": \"Alertas ou pendências identificadas\"\n    },\n    \"recomendacao\": {\n      \"type\": \"string\",\n      \"description\": \"Recomendação de próximos passos\"\n    }\n  },\n  \"required\": [\"modalidade\", \"minimo_cotacoes\", \"tipo_cotacao\", \"documentos_requeridos\", \"aprovador\", \"cnds_necessarias\", \"recomendacao\"]\n}"
+      },
+      "id": "d485018a-9acf-4acf-bbc2-d308e9e16893",
+      "name": "Parser JSON Classificador",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -416,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.modalidade }}",
+                    "rightValue": "PEQUENO_VALOR",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "4af27e60-76d9-4ccb-9718-639bd68f1fdf"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Pequeno Valor"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.modalidade }}",
+                    "rightValue": "SIMPLIFICADO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e7e4c634-ba50-4e24-aff5-7340854e8dfb"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Simplificado"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.modalidade }}",
+                    "rightValue": "SELETIVO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "6c8bda21-2691-457c-9325-8edd9f120b61"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Seletivo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.modalidade }}",
+                    "rightValue": "GRANDE_VULTO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a6c5c696-916e-4954-82b3-a7ff1b2861b5"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Grande Vulto"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Indefinido/Erro"
+        }
+      },
+      "id": "ec145f09-36f9-4524-9e60-70bc7da35796",
+      "name": "Roteador de Modalidade",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_fluxo",
+              "value": "APROVACAO_COORDENADOR",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Encaminhar solicitação para aprovação do Coordenador da área",
+              "type": "string"
+            },
+            {
+              "id": "resp",
+              "name": "responsavel",
+              "value": "Coordenador da Unidade Solicitante",
+              "type": "string"
+            },
+            {
+              "id": "prazo",
+              "name": "prazo_estimado",
+              "value": "1-2 dias úteis",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "beb755b2-e2e1-4022-852f-229d503bfe52",
+      "name": "Fluxo Pequeno Valor",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_fluxo",
+              "value": "AGUARDANDO_COTACOES_INFORMAIS",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Coletar 3 cotações informais (email/WhatsApp/telefone) e elaborar mapa de cotações",
+              "type": "string"
+            },
+            {
+              "id": "resp",
+              "name": "responsavel",
+              "value": "João (Setor de Pedidos)",
+              "type": "string"
+            },
+            {
+              "id": "prazo",
+              "name": "prazo_estimado",
+              "value": "3-5 dias úteis",
+              "type": "string"
+            },
+            {
+              "id": "checklist",
+              "name": "checklist_pendente",
+              "value": "[\"Cotação 1\", \"Cotação 2\", \"Cotação 3\", \"Mapa de Cotações\", \"Aprovação Gestão Executiva\"]",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "e126531a-dafd-4640-ba6e-674e955038e2",
+      "name": "Fluxo Simplificado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_fluxo",
+              "value": "ELABORAR_TERMO_REFERENCIA",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "1) Elaborar Termo de Referência\n2) Coletar 3 cotações FORMAIS\n3) Solicitar CNDs do fornecedor vencedor\n4) Montar processo para Gestão Executiva",
+              "type": "string"
+            },
+            {
+              "id": "resp",
+              "name": "responsavel",
+              "value": "João (Setor de Pedidos)",
+              "type": "string"
+            },
+            {
+              "id": "prazo",
+              "name": "prazo_estimado",
+              "value": "7-15 dias úteis",
+              "type": "string"
+            },
+            {
+              "id": "cnds",
+              "name": "cnds_pendentes",
+              "value": "[\"CND Federal\", \"CND Estadual\", \"CND Municipal\", \"CND Trabalhista (CNDT)\", \"CRF (FGTS)\", \"Contrato Social Atualizado\"]",
+              "type": "string"
+            },
+            {
+              "id": "checklist",
+              "name": "checklist_pendente",
+              "value": "[\"Termo de Referência\", \"Cotação Formal 1\", \"Cotação Formal 2\", \"Cotação Formal 3\", \"Mapa de Cotações\", \"CNDs Completas\", \"Aprovação Gestão Executiva\"]",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "5dc51d76-aefe-4c32-a786-66a06c19238c",
+      "name": "Fluxo Seletivo",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_fluxo",
+              "value": "PROJETO_BASICO_REQUERIDO",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "1) Elaborar Projeto Básico/Executivo completo\n2) Submeter para análise jurídica\n3) Preparar edital e publicação\n4) Constituir comissão de licitação\n5) Encaminhar para aprovação da Diretoria",
+              "type": "string"
+            },
+            {
+              "id": "resp",
+              "name": "responsavel",
+              "value": "Coordenação Administrativa + Assessoria Jurídica",
+              "type": "string"
+            },
+            {
+              "id": "prazo",
+              "name": "prazo_estimado",
+              "value": "30-60 dias úteis",
+              "type": "string"
+            },
+            {
+              "id": "alerta",
+              "name": "alerta_especial",
+              "value": "⚠️ COMPRA DE GRANDE VULTO - Requer aprovação da DIRETORIA conforme Art. 8º, IV do Regulamento",
+              "type": "string"
+            },
+            {
+              "id": "checklist",
+              "name": "checklist_pendente",
+              "value": "[\"Projeto Básico/Executivo\", \"Parecer Jurídico\", \"Edital\", \"Publicação\", \"Comissão de Licitação\", \"CNDs Completas\", \"Certidão Negativa de Falência\", \"Aprovação Diretoria\"]",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "1a89e5b7-adeb-4fd9-aa96-b4dcc1129aff",
+      "name": "Fluxo Grande Vulto",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_fluxo",
+              "value": "PENDENTE_INFORMACOES",
+              "type": "string"
+            },
+            {
+              "id": "msg",
+              "name": "mensagem_erro",
+              "value": "Não foi possível classificar a solicitação. Verifique se o VALOR ESTIMADO foi informado corretamente.",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Retornar ao solicitante para complementação de informações (valor estimado obrigatório)",
+              "type": "string"
+            },
+            {
+              "id": "resp",
+              "name": "responsavel",
+              "value": "Setor de Compras",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "b6199704-20d6-47b5-8bb7-ebc8524a00af",
+      "name": "Tratamento de Erro",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        800
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "848fbcd5-12cd-44db-9504-949472b89f99",
+      "name": "Consolidar Fluxos",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        208,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"timestamp\": \"{{ $now.toISO() }}\",\n  \"solicitacao_id\": \"IGEVE-{{ $now.format('yyyyMMdd') }}-{{ $runIndex }}\",\n  \"classificacao\": {\n    \"modalidade\": \"{{ $json.output.modalidade || 'INDEFINIDA' }}\",\n    \"faixa_valor\": \"{{ $json.output.faixa_valor || 'N/A' }}\",\n    \"valor_em_sm\": {{ $json.output.valor_em_sm || 'null' }}\n  },\n  \"requisitos\": {\n    \"minimo_cotacoes\": {{ $json.output.minimo_cotacoes || 0 }},\n    \"tipo_cotacao\": \"{{ $json.output.tipo_cotacao || 'nenhuma' }}\",\n    \"cnds_necessarias\": {{ $json.output.cnds_necessarias || false }},\n    \"documentos\": {{ JSON.stringify($json.output.documentos_requeridos || []) }}\n  },\n  \"tramitacao\": {\n    \"status\": \"{{ $json.status_fluxo || 'ERRO' }}\",\n    \"proximo_passo\": {{ JSON.stringify($json.proximo_passo || \"\") }},\n    \"responsavel\": \"{{ $json.responsavel || '' }}\",\n    \"aprovador\": \"{{ $json.output.aprovador || 'N/A' }}\",\n    \"prazo_estimado\": \"{{ $json.prazo_estimado || 'A definir' }}\"\n  },\n  \"alertas\": {\n    \"alerta\": {{ $json.output.alerta ? JSON.stringify($json.output.alerta) : 'null' }},\n    \"alerta_especial\": {{ $json.alerta_especial ? JSON.stringify($json.alerta_especial) : 'null' }},\n    \"bypass_aplicado\": {{ $json.output.bypass_justificado || false }},\n    \"tipo_excecao\": {{ $json.output.tipo_excecao ? JSON.stringify($json.output.tipo_excecao) : 'null' }}\n  },\n  \"recomendacao\": {{ JSON.stringify($json.output.recomendacao || \"\") }}\n}",
+        "options": {}
+      },
+      "id": "962bfaf8-a1ac-4396-93a9-f24f0f93ef88",
+      "name": "Resposta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "model": "z-ai/glm-4.7-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -992,
+        512
+      ],
+      "id": "c6a8f3fd-436a-4425-b35a-764f278f99ff",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "ssrtde89Aai4EcNA",
+          "name": "Ticket Imediato"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "z-ai/glm-4.7-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        544
+      ],
+      "id": "b65a5152-cd10-4afc-8df6-45ae47de83e8",
+      "name": "OpenRouter Chat Model1",
+      "credentials": {
+        "openRouterApi": {
+          "id": "ssrtde89Aai4EcNA",
+          "name": "Ticket Imediato"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Nova Solicitação": [
+      {
+        "json": {
+          "headers": {
+            "host": "webh.procexai.tech",
+            "user-agent": "node",
+            "content-length": "100",
+            "accept": "*/*",
+            "accept-encoding": "br, gzip, deflate",
+            "accept-language": "*",
+            "content-type": "application/json",
+            "sec-fetch-mode": "cors",
+            "x-forwarded-for": "10.0.0.2",
+            "x-forwarded-host": "webh.procexai.tech",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "94afdf7a5680",
+            "x-real-ip": "10.0.0.2"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "mensagem": "preciso comprar 10 notebooks para o setor de informatica, aproximadamente 50000 reias"
+          },
+          "webhookUrl": "https://webh.procexai.tech/webhook/igeve-compras",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Nova Solicitação": {
+      "main": [
+        [
+          {
+            "node": "Configuração Dinâmica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração Dinâmica": {
+      "main": [
+        [
+          {
+            "node": "Agente Extrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Extrator": {
+      "main": [
+        [
+          {
+            "node": "Agente Classificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser JSON Extrator": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agente Extrator",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Classificador": {
+      "main": [
+        [
+          {
+            "node": "Roteador de Modalidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser JSON Classificador": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agente Classificador",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteador de Modalidade": {
+      "main": [
+        [
+          {
+            "node": "Fluxo Pequeno Valor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fluxo Simplificado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fluxo Seletivo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fluxo Grande Vulto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tratamento de Erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fluxo Pequeno Valor": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Fluxos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fluxo Simplificado": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Fluxos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fluxo Seletivo": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Fluxos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fluxo Grande Vulto": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Fluxos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tratamento de Erro": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Fluxos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar Fluxos": {
+      "main": [
+        [
+          {
+            "node": "Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Extrator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Classificador",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "43628321-d082-474a-98e0-818208d40621",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2fecef58d6bf43cf9041f65ddaf87c0c9a49f94544940cb5ccf72b8259d7a6cd"
+  },
+  "id": "TfLYSbaa0f4ZhZBTTaAZc",
+  "tags": []
+}

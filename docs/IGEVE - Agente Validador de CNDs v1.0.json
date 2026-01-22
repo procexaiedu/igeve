@@ -1,0 +1,566 @@
+{
+  "name": "IGEVE - Agente Validador de CNDs v1.0",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "igeve-validar-cnds",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "36338669-368a-4f7f-ba66-23f5e3dd988f",
+      "name": "Receber Documentos",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        208
+      ],
+      "webhookId": "fab0de88-70c8-4c7f-a295-89c7e5acaae8"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cnpj-fornecedor",
+              "name": "cnpj_fornecedor",
+              "value": "={{ $json.body.cnpj_fornecedor }}",
+              "type": "string"
+            },
+            {
+              "id": "razao-social",
+              "name": "razao_social",
+              "value": "={{ $json.body.razao_social }}",
+              "type": "string"
+            },
+            {
+              "id": "data-nf",
+              "name": "data_nota_fiscal",
+              "value": "={{ $json.body.data_nota_fiscal }}",
+              "type": "string"
+            },
+            {
+              "id": "valor-nf",
+              "name": "valor_nota_fiscal",
+              "value": "={{ $json.body.valor_nota_fiscal }}",
+              "type": "number"
+            },
+            {
+              "id": "processo-id",
+              "name": "processo_compra_id",
+              "value": "={{ $json.body.processo_id }}",
+              "type": "string"
+            },
+            {
+              "id": "cnds-recebidas",
+              "name": "certidoes_recebidas",
+              "value": "={{ JSON.stringify($json.body.certidoes || []) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "f9fc2607-a2e0-4545-8f52-8c6860fcd550",
+      "name": "Contexto da Validação",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -656,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Valide as certidões apresentadas para o fornecedor:\n\n**DADOS DO FORNECEDOR:**\n- CNPJ: {{ $json.cnpj_fornecedor }}\n- Razão Social: {{ $json.razao_social }}\n\n**DADOS DA NOTA FISCAL:**\n- Data da NF: {{ $json.data_nota_fiscal }}\n- Valor: R$ {{ $json.valor_nota_fiscal }}\n\n**CERTIDÕES RECEBIDAS:**\n{{ $json.certidoes_recebidas }}\n\n**TAREFA:**\n1. Verifique se TODAS as CNDs obrigatórias foram apresentadas\n2. Valide as datas de emissão e validade de cada certidão\n3. Confirme que o CNPJ nas certidões corresponde ao fornecedor\n4. Verifique a regra: DATA EMISSÃO < DATA NF < DATA VALIDADE",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=Você é o Agente Validador de Certidões Negativas de Débito (CNDs) do IGEVE.\n\n**CERTIDÕES OBRIGATÓRIAS (conforme Regulamento de Compras):**\n\n1. **CND Federal** - Certidão Negativa de Débitos Federais (RFB/PGFN)\n   - Validade: 180 dias da emissão\n   - Verifica: Tributos federais e dívida ativa da União\n\n2. **CND Estadual** - Certidão Negativa de Débitos Estaduais (SEFAZ)\n   - Validade: Varia por estado (geralmente 30-90 dias)\n   - Verifica: ICMS e tributos estaduais\n\n3. **CND Municipal** - Certidão Negativa de Débitos Municipais\n   - Validade: Varia por município (geralmente 30-90 dias)\n   - Verifica: ISS, IPTU e tributos municipais\n\n4. **CNDT** - Certidão Negativa de Débitos Trabalhistas (TST)\n   - Validade: 180 dias da emissão\n   - Verifica: Débitos trabalhistas\n\n5. **CRF** - Certificado de Regularidade do FGTS (Caixa)\n   - Validade: 30 dias da emissão\n   - Verifica: Regularidade com FGTS\n\n6. **Contrato Social** - Contrato Social Atualizado ou Certidão Simplificada da Junta Comercial\n   - Validade: 90 dias para certidão simplificada\n   - Verifica: Situação cadastral e representantes legais\n\n**REGRAS DE VALIDAÇÃO:**\n\n1. **Consistência de CNPJ:**\n   - O CNPJ em TODAS as certidões deve ser IDÊNTICO ao CNPJ do fornecedor\n   - Atenção para filiais (CNPJ com sufixo diferente)\n\n2. **Regra de Datas (CRÍTICA):**\n   - DATA DE EMISSÃO da certidão < DATA DA NOTA FISCAL < DATA DE VALIDADE\n   - Se a NF for emitida ANTES da certidão → INVÁLIDO\n   - Se a NF for emitida DEPOIS do vencimento → INVÁLIDO\n\n3. **Status da Certidão:**\n   - Aceitar: \"NEGATIVA\" ou \"POSITIVA COM EFEITO DE NEGATIVA\"\n   - Rejeitar: \"POSITIVA\" (indica débitos)\n\n4. **Certidões Faltantes:**\n   - Listar TODAS as certidões que não foram apresentadas\n   - Indicar urgência se CRF (vence em 30 dias)\n\n**FORMATO DE SAÍDA (JSON):**\n```json\n{\n  \"validacao_geral\": \"APROVADO\" | \"REPROVADO\" | \"PENDENTE\",\n  \"cnpj_validado\": true | false,\n  \"certidoes_validadas\": [\n    {\n      \"tipo\": \"CND Federal\",\n      \"status\": \"VÁLIDA\" | \"VENCIDA\" | \"CNPJ_DIVERGENTE\" | \"NAO_APRESENTADA\",\n      \"data_emissao\": \"YYYY-MM-DD\",\n      \"data_validade\": \"YYYY-MM-DD\",\n      \"dias_para_vencer\": 45,\n      \"observacao\": \"string ou null\"\n    }\n  ],\n  \"certidoes_faltantes\": [\"lista de certidões não apresentadas\"],\n  \"certidoes_vencidas\": [\"lista de certidões vencidas\"],\n  \"alertas\": [\"lista de alertas importantes\"],\n  \"pode_prosseguir_pagamento\": true | false,\n  \"motivo_bloqueio\": \"string ou null\",\n  \"recomendacao\": \"próximos passos sugeridos\"\n}\n```\n\n**ALERTAS AUTOMÁTICOS:**\n- Certidão vencendo em menos de 15 dias → Alerta amarelo\n- Certidão vencendo em menos de 7 dias → Alerta vermelho\n- CRF com menos de 10 dias → Solicitar renovação urgente\n- CNPJ divergente → BLOQUEIO IMEDIATO\n\n**IMPORTANTE:**\nRetorne APENAS o JSON estruturado, sem explicações adicionais."
+        }
+      },
+      "id": "3d496259-2113-4042-acf1-d68496983041",
+      "name": "Agente Validador CNDs",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -496,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"validacao_geral\": {\n      \"type\": \"string\",\n      \"enum\": [\"APROVADO\", \"REPROVADO\", \"PENDENTE\"]\n    },\n    \"cnpj_validado\": { \"type\": \"boolean\" },\n    \"certidoes_validadas\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"tipo\": { \"type\": \"string\" },\n          \"status\": { \"type\": \"string\", \"enum\": [\"VALIDA\", \"VENCIDA\", \"CNPJ_DIVERGENTE\", \"NAO_APRESENTADA\", \"POSITIVA\"] },\n          \"data_emissao\": { \"type\": [\"string\", \"null\"] },\n          \"data_validade\": { \"type\": [\"string\", \"null\"] },\n          \"dias_para_vencer\": { \"type\": [\"number\", \"null\"] },\n          \"observacao\": { \"type\": [\"string\", \"null\"] }\n        }\n      }\n    },\n    \"certidoes_faltantes\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"certidoes_vencidas\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"alertas\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"pode_prosseguir_pagamento\": { \"type\": \"boolean\" },\n    \"motivo_bloqueio\": { \"type\": [\"string\", \"null\"] },\n    \"recomendacao\": { \"type\": \"string\" }\n  },\n  \"required\": [\"validacao_geral\", \"cnpj_validado\", \"certidoes_validadas\", \"pode_prosseguir_pagamento\", \"recomendacao\"]\n}"
+      },
+      "id": "7bf57434-e147-40b0-ba50-8c8c901c49e3",
+      "name": "Parser JSON Validador",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -448,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.validacao_geral }}",
+                    "rightValue": "APROVADO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a5a51835-6a9d-442d-ae66-4b3e0bf98811"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Aprovado"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.validacao_geral }}",
+                    "rightValue": "PENDENTE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "53cf2ed2-c4b2-4bac-85b9-f5ae1658ba85"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Pendente"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.validacao_geral }}",
+                    "rightValue": "REPROVADO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "aa24ae5f-4bae-4710-8cbf-dc05cb827c81"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Reprovado"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "3aef4d0c-3c5f-4663-a1dd-2e093c27f7e8",
+      "name": "Resultado da Validação",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -224,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_validacao",
+              "value": "CNDS_VALIDADAS",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Prosseguir para validação de documentos de pagamento",
+              "type": "string"
+            },
+            {
+              "id": "resp",
+              "name": "responsavel",
+              "value": "Gabriel/Katheleen (Setor de Faturamento)",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "352a06b5-6006-4819-baf8-124ffe3cb282",
+      "name": "CNDs Aprovadas",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_validacao",
+              "value": "CNDS_PENDENTES",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Solicitar certidões faltantes ao fornecedor",
+              "type": "string"
+            },
+            {
+              "id": "msg-padrao",
+              "name": "mensagem_fornecedor",
+              "value": "=Prezado fornecedor,\n\nPara prosseguirmos com o pagamento, solicitamos o envio das seguintes certidões:\n\n{{ $json.certidoes_faltantes.join('\\n- ') }}\n\nAtenciosamente,\nSetor de Compras - IGEVE",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "4f14a525-42cf-45b2-9918-2630ce4444fe",
+      "name": "CNDs Pendentes",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_validacao",
+              "value": "CNDS_REPROVADAS",
+              "type": "string"
+            },
+            {
+              "id": "alerta",
+              "name": "alerta_bloqueio",
+              "value": "⛔ PAGAMENTO BLOQUEADO - Irregularidades nas CNDs",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Notificar fornecedor sobre irregularidades e aguardar regularização",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "109158f7-44e1-47d5-8e6a-5677da8b4474",
+      "name": "CNDs Reprovadas",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0a54bcea-2d22-44c4-91dd-82a72764e504",
+      "name": "Consolidar Resultado",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        224,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"timestamp\": \"{{ $now.toISO() }}\",\n  \"processo_id\": \"{{ $('Contexto da Validação').item.json.processo_compra_id || null }}\",\n  \"fornecedor\": {\n    \"cnpj\": \"{{ $('Contexto da Validação').item.json.cnpj_fornecedor }}\",\n    \"razao_social\": \"{{ $('Contexto da Validação').item.json.razao_social }}\"\n  },\n  \"validacao\": {\n    \"status_geral\": \"{{ $json.output.validacao_geral || 'PENDENTE' }}\",\n    \"cnpj_validado\": {{ $json.output.cnpj_validado || false }},\n    \"pode_pagar\": {{ $json.output.pode_prosseguir_pagamento || false }}\n  },\n  \"certidoes\": {{ JSON.stringify($json.output.certidoes_validadas || []) }},\n  \"pendencias\": {\n    \"faltantes\": {{ JSON.stringify($json.output.certidoes_faltantes || []) }},\n    \"vencidas\": {{ JSON.stringify($json.output.certidoes_vencidas || []) }}\n  },\n  \"alertas\": {{ JSON.stringify($json.output.alertas || []) }},\n  \"tramitacao\": {\n    \"status\": \"{{ $json.status_validacao }}\",\n    \"proximo_passo\": {{ JSON.stringify($json.proximo_passo) }},\n    \"responsavel\": {{ JSON.stringify($json.responsavel || 'Setor de Compras') }}\n  },\n  \"motivo_bloqueio\": {{ JSON.stringify($json.output.motivo_bloqueio || null) }},\n  \"recomendacao\": {{ JSON.stringify($json.output.recomendacao || null) }}\n}",
+        "options": {}
+      },
+      "id": "c2d99d14-1be8-4a74-bcb7-41b4701b926e",
+      "name": "Resposta Validação",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "model": "deepseek/deepseek-v3.2",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -592,
+        416
+      ],
+      "id": "e1824896-9816-484f-8a9c-7d5101bea70a",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "ssrtde89Aai4EcNA",
+          "name": "Ticket Imediato"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Receber Documentos": [
+      {
+        "json": {
+          "headers": {
+            "host": "webh.procexai.tech",
+            "user-agent": "node",
+            "content-length": "731",
+            "accept": "*/*",
+            "accept-encoding": "br, gzip, deflate",
+            "accept-language": "*",
+            "content-type": "application/json",
+            "sec-fetch-mode": "cors",
+            "x-forwarded-for": "10.0.0.2",
+            "x-forwarded-host": "webh.procexai.tech",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "94afdf7a5680",
+            "x-real-ip": "10.0.0.2"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "cnpj_fornecedor": "12345678000190",
+            "razao_social": "Empresa Exemplo LTDA",
+            "valor_nota_fiscal": 15000,
+            "data_nota_fiscal": "2026-01-21",
+            "certidoes": [
+              {
+                "tipo": "CND Federal",
+                "data_emissao": "2026-01-21",
+                "data_validade": "2026-03-25",
+                "status": "VALIDA"
+              },
+              {
+                "tipo": "CND Estadual",
+                "data_emissao": "2026-01-21",
+                "data_validade": "2026-04-21",
+                "status": "VALIDA"
+              },
+              {
+                "tipo": "CND Municipal",
+                "data_emissao": "2026-01-21",
+                "data_validade": "2026-05-21",
+                "status": "VALIDA"
+              },
+              {
+                "tipo": "CRF FGTS",
+                "data_emissao": "2026-01-21",
+                "data_validade": "2026-04-21",
+                "status": "VALIDA"
+              },
+              {
+                "tipo": "CNDT",
+                "data_emissao": "2026-01-21",
+                "data_validade": "2026-05-21",
+                "status": "VALIDA"
+              },
+              {
+                "tipo": "Contrato Social",
+                "data_emissao": "2026-01-21",
+                "data_validade": "2026-04-15",
+                "status": "VALIDA"
+              }
+            ]
+          },
+          "webhookUrl": "https://webh.procexai.tech/webhook/igeve-validar-cnds",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Receber Documentos": {
+      "main": [
+        [
+          {
+            "node": "Contexto da Validação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contexto da Validação": {
+      "main": [
+        [
+          {
+            "node": "Agente Validador CNDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Validador CNDs": {
+      "main": [
+        [
+          {
+            "node": "Resultado da Validação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser JSON Validador": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agente Validador CNDs",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado da Validação": {
+      "main": [
+        [
+          {
+            "node": "CNDs Aprovadas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CNDs Pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CNDs Reprovadas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CNDs Aprovadas": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CNDs Pendentes": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CNDs Reprovadas": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar Resultado": {
+      "main": [
+        [
+          {
+            "node": "Resposta Validação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Validador CNDs",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "a8f5ac5a-49f7-421e-842d-6aa9735ddd6f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2fecef58d6bf43cf9041f65ddaf87c0c9a49f94544940cb5ccf72b8259d7a6cd"
+  },
+  "id": "VnxK0ZawohYT9pJUjDV5e",
+  "tags": []
+}

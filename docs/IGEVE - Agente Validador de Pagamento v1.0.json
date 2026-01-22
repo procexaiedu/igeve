@@ -1,0 +1,698 @@
+{
+  "name": "IGEVE - Agente Validador de Pagamento v1.0",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "igeve-validar-pagamento",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "384b8188-155e-4d1f-bd7a-bc98886e05cd",
+      "name": "Receber Docs Pagamento",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        48
+      ],
+      "webhookId": "642a3195-ee58-4aaf-a986-575e627bfa1f"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "processo-id",
+              "name": "processo_id",
+              "value": "={{ $json.body.processo_id }}",
+              "type": "string"
+            },
+            {
+              "id": "termo-colaboracao",
+              "name": "termo_colaboracao",
+              "value": "={{ $json.body.termo_colaboracao }}",
+              "type": "string"
+            },
+            {
+              "id": "unidade",
+              "name": "unidade_gestora",
+              "value": "={{ $json.body.unidade_gestora }}",
+              "type": "string"
+            },
+            {
+              "id": "tipo-despesa",
+              "name": "tipo_despesa",
+              "value": "={{ $json.body.tipo_despesa || 'servico' }}",
+              "type": "string"
+            },
+            {
+              "id": "docs",
+              "name": "documentos_recebidos",
+              "value": "={{ JSON.stringify($json.body.documentos || {}) }}",
+              "type": "string"
+            },
+            {
+              "id": "valor-processo",
+              "name": "valor_processo",
+              "value": "={{ $json.body.valor_total }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c09c8ed4-4de8-415e-a98a-0a7db9d8de0f",
+      "name": "Contexto do Pagamento",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -544,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Valide os documentos para pagamento do processo:\n\n**DADOS DO PROCESSO:**\n- ID: {{ $json.processo_id }}\n- Termo de Colaboração: {{ $json.termo_colaboracao }}\n- Unidade Gestora: {{ $json.unidade_gestora }}\n- Tipo de Despesa: {{ $json.tipo_despesa }}\n- Valor Total: R$ {{ $json.valor_processo }}\n\n**DOCUMENTOS RECEBIDOS:**\n{{ $json.documentos_recebidos }}\n\n**TAREFA:**\n1. Verifique se TODOS os documentos obrigatórios estão presentes\n2. Valide datas, assinaturas e valores\n3. Verifique consistência entre documentos\n4. Identifique pendências para liberação do pagamento",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Você é o Agente Validador de Documentos de Pagamento do IGEVE.\n\n**CHECKLIST DE DOCUMENTOS OBRIGATÓRIOS (conforme Descrição de Atividades):**\n\n1. **NOTA FISCAL (NF/NFS-e)**\n   - Campo OBRIGATÓRIO: Nome do Termo de Colaboração correto\n   - Validade: 60 dias para serviço, 20-30 dias para consumo\n   - CNPJ do prestador deve corresponder às CNDs\n   - Valor deve corresponder ao orçamento aprovado\n\n2. **ORÇAMENTO/PROPOSTA APROVADA**\n   - DEVE estar ASSINADO pelo fornecedor\n   - DEVE estar DATADO\n   - Data do orçamento DEVE ser ANTERIOR à data da NF (máx. 1 mês antes)\n   - Valor deve corresponder à NF (ou justificar diferença)\n\n3. **RELATÓRIO DE ATIVIDADES** (para serviços)\n   - Período de referência: Mês SUBSEQUENTE à execução\n   - Deve descrever atividades realizadas\n   - Deve estar assinado pelo responsável\n\n4. **ROMANEIO DE ENTREGA** (para materiais)\n   - Lista de itens entregues\n   - DEVE estar ASSINADO pelo recebedor\n   - Quantidades devem corresponder à NF\n\n5. **CNDs DO FORNECEDOR**\n   - Validação prévia pelo Agente de CNDs\n   - Status deve ser APROVADO\n\n6. **MAPA DE COTAÇÕES** (se aplicável)\n   - Mínimo de cotações conforme modalidade\n   - Justificativa se menos de 3 cotações\n\n**REGRAS DE VALIDAÇÃO:**\n\n1. **Termo de Colaboração na NF:**\n   - CRÍTICO: O nome do termo DEVE constar na NF\n   - Formato esperado: \"TC XXX/YYYY\" ou \"Termo de Colaboração XXX/YYYY\"\n\n2. **Sequência Temporal:**\n   - Orçamento → Aprovação → Execução → NF → Relatório\n   - Data do orçamento < Data da NF (tolerância: 30 dias)\n   - Relatório: mês subsequente à execução\n\n3. **Validade de Propostas:**\n   - Serviços: 60 dias\n   - Materiais de consumo: 20-30 dias\n   - Faturamento: 60-90 dias após recebimento\n\n4. **Consistência de Valores:**\n   - Valor NF = Valor Orçamento (tolerância: 5% para variações de quantidade)\n   - Se diferença > 5%, exigir justificativa\n\n**ATRIBUIÇÃO DE RESPONSÁVEIS:**\n\n- Unidades de SP: Gabriel (Setor de Faturamento)\n- Unidades RGDS: Katheleen (Setor de Faturamento)\n- Dúvidas: João (Setor de Pedidos)\n\n**FORMATO DE SAÍDA (JSON):**\n```json\n{\n  \"validacao_geral\": \"APROVADO\" | \"PENDENTE\" | \"REPROVADO\",\n  \"documentos_validados\": [\n    {\n      \"tipo\": \"Nota Fiscal\",\n      \"presente\": true,\n      \"valido\": true,\n      \"observacoes\": [\"lista de observações\"]\n    }\n  ],\n  \"documentos_faltantes\": [\"lista\"],\n  \"pendencias_criticas\": [\"lista de pendências que bloqueiam pagamento\"],\n  \"pendencias_nao_criticas\": [\"lista de pendências que não bloqueiam\"],\n  \"termo_colaboracao_validado\": true | false,\n  \"valores_consistentes\": true | false,\n  \"datas_consistentes\": true | false,\n  \"pode_liberar_pagamento\": true | false,\n  \"motivo_bloqueio\": \"string ou null\",\n  \"responsavel_faturamento\": \"Gabriel | Katheleen\",\n  \"mensagem_correcao\": \"texto padronizado para solicitar correções\",\n  \"recomendacao\": \"próximos passos\"\n}\n```\n\n**MENSAGENS PADRONIZADAS:**\n\nSe NF sem termo de colaboração:\n\"A Nota Fiscal não contém referência ao Termo de Colaboração [NÚMERO]. Favor emitir nova NF constando: [TERMO].\"\n\nSe orçamento não assinado:\n\"O orçamento/proposta não está assinado pelo fornecedor. Favor solicitar assinatura.\"\n\nSe relatório incorreto:\n\"O relatório de atividades deve ser do mês subsequente à execução ([MÊS/ANO]). O documento apresentado é de [MÊS/ANO].\"\n\nSe romaneio não assinado:\n\"O romaneio de entrega não está assinado pelo recebedor. Favor colher assinatura do responsável pelo recebimento.\""
+        }
+      },
+      "id": "d55adb3b-63e7-49f6-bf22-f5586ab1827c",
+      "name": "Agente Validador Pagamento",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -400,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"validacao_geral\": {\n      \"type\": \"string\",\n      \"enum\": [\"APROVADO\", \"PENDENTE\", \"REPROVADO\"]\n    },\n    \"documentos_validados\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"tipo\": { \"type\": \"string\" },\n          \"presente\": { \"type\": \"boolean\" },\n          \"valido\": { \"type\": \"boolean\" },\n          \"observacoes\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } }\n        }\n      }\n    },\n    \"documentos_faltantes\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"pendencias_criticas\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"pendencias_nao_criticas\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"termo_colaboracao_validado\": { \"type\": \"boolean\" },\n    \"valores_consistentes\": { \"type\": \"boolean\" },\n    \"datas_consistentes\": { \"type\": \"boolean\" },\n    \"pode_liberar_pagamento\": { \"type\": \"boolean\" },\n    \"motivo_bloqueio\": { \"type\": [\"string\", \"null\"] },\n    \"responsavel_faturamento\": { \"type\": \"string\" },\n    \"mensagem_correcao\": { \"type\": [\"string\", \"null\"] },\n    \"recomendacao\": { \"type\": \"string\" }\n  },\n  \"required\": [\"validacao_geral\", \"documentos_validados\", \"pode_liberar_pagamento\", \"responsavel_faturamento\", \"recomendacao\"]\n}"
+      },
+      "id": "2ef13309-aeae-4a87-b83f-6409bc76b2dc",
+      "name": "Parser JSON Pagamento",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -336,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.pode_liberar_pagamento }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equals"
+                    },
+                    "id": "35583dba-0117-4110-996b-cb85059f2a7a"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Liberar Pagamento"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.pode_liberar_pagamento }}",
+                    "rightValue": false,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equals"
+                    },
+                    "id": "30f52f92-3c9d-4db3-8937-e7215480f2ea"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Pendências"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "5af6372b-65fe-4e1f-9da3-0c0c3d220275",
+      "name": "Resultado Pagamento",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -112,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_pagamento",
+              "value": "LIBERADO_PARA_PAGAMENTO",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Encaminhar para Coordenação Financeira efetuar pagamento",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "eca2f84b-3c3d-4c13-a104-c40725cf7487",
+      "name": "Pagamento Liberado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        112,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status_pagamento",
+              "value": "PENDENTE_DOCUMENTACAO",
+              "type": "string"
+            },
+            {
+              "id": "prox",
+              "name": "proximo_passo",
+              "value": "Solicitar correções/documentos faltantes ao fornecedor ou unidade",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "0d5eadad-6fbb-4d0c-a849-24fcf5d39139",
+      "name": "Com Pendências",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        112,
+        144
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ee1b36ef-bfda-4093-8158-490bea1c0757",
+      "name": "Consolidar Pagamento",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        336,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"timestamp\": \"{{ $now.toISO() }}\",\n  \"processo_id\": \"{{ $('Contexto do Pagamento').item.json.processo_id || null }}\",\n  \"validacao\": {\n    \"status_geral\": \"{{ $json.output.validacao_geral || 'PENDENTE' }}\",\n    \"pode_pagar\": {{ $json.output.pode_liberar_pagamento || false }},\n    \"termo_ok\": {{ $json.output.termo_colaboracao_validado || false }},\n    \"valores_ok\": {{ $json.output.valores_consistentes || false }},\n    \"datas_ok\": {{ $json.output.datas_consistentes || false }}\n  },\n  \"documentos\": {{ JSON.stringify($json.output.documentos_validados || []) }},\n  \"pendencias\": {\n    \"faltantes\": {{ JSON.stringify($json.output.documentos_faltantes || []) }},\n    \"criticas\": {{ JSON.stringify($json.output.pendencias_criticas || []) }},\n    \"nao_criticas\": {{ JSON.stringify($json.output.pendencias_nao_criticas || []) }}\n  },\n  \"tramitacao\": {\n    \"status\": \"{{ $json.status_pagamento || 'AGUARDANDO_TRIAGEM' }}\",\n    \"proximo_passo\": \"{{ $json.proximo_passo || 'Analisar documentação' }}\",\n    \"responsavel\": \"{{ $json.output.responsavel_faturamento || 'Setor de Faturamento' }}\"\n  },\n  \"mensagem_correcao\": {{ JSON.stringify($json.output.mensagem_correcao || null) }},\n  \"motivo_bloqueio\": {{ JSON.stringify($json.output.motivo_bloqueio || null) }},\n  \"recomendacao\": {{ JSON.stringify($json.output.recomendacao || null) }}\n}",
+        "options": {}
+      },
+      "id": "183c7bc4-bd84-455e-b491-fa7aab96d086",
+      "name": "Resposta Pagamento",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "model": "deepseek/deepseek-v3.2",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        256
+      ],
+      "id": "d8fa5606-deda-4bc9-8869-f9202df44d30",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "ssrtde89Aai4EcNA",
+          "name": "Ticket Imediato"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Receber Docs Pagamento": [
+      {
+        "json": {
+          "headers": {
+            "host": "webh.procexai.tech",
+            "user-agent": "node",
+            "content-length": "226",
+            "accept": "*/*",
+            "accept-encoding": "br, gzip, deflate",
+            "accept-language": "*",
+            "content-type": "application/json",
+            "sec-fetch-mode": "cors",
+            "x-forwarded-for": "10.0.0.2",
+            "x-forwarded-host": "webh.procexai.tech",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "94afdf7a5680",
+            "x-real-ip": "10.0.0.2"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "processo_id": "",
+            "termo_referencia": "TR 001-04",
+            "unidade": "setor de compras",
+            "valor_total": 1200,
+            "documentos_checklist": {
+              "nota_fiscal": true,
+              "orcamento": true,
+              "termo_recebimento": true,
+              "mapa_cotacoes": true,
+              "cnds_validadas": true
+            }
+          },
+          "webhookUrl": "https://webh.procexai.tech/webhook/igeve-validar-pagamento",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Contexto do Pagamento": [
+      {
+        "json": {
+          "headers": {
+            "host": "webh.procexai.tech",
+            "user-agent": "node",
+            "content-length": "226",
+            "accept": "*/*",
+            "accept-encoding": "br, gzip, deflate",
+            "accept-language": "*",
+            "content-type": "application/json",
+            "sec-fetch-mode": "cors",
+            "x-forwarded-for": "10.0.0.2",
+            "x-forwarded-host": "webh.procexai.tech",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "94afdf7a5680",
+            "x-real-ip": "10.0.0.2"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "processo_id": "",
+            "termo_referencia": "TR 001-04",
+            "unidade": "setor de compras",
+            "valor_total": 1200,
+            "documentos_checklist": {
+              "nota_fiscal": true,
+              "orcamento": true,
+              "termo_recebimento": true,
+              "mapa_cotacoes": true,
+              "cnds_validadas": true
+            }
+          },
+          "webhookUrl": "https://webh.procexai.tech/webhook/igeve-validar-pagamento",
+          "executionMode": "production",
+          "processo_id": "",
+          "termo_colaboracao": null,
+          "unidade_gestora": null,
+          "tipo_despesa": "servico",
+          "documentos_recebidos": "{}",
+          "valor_processo": 1200
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Agente Validador Pagamento": [
+      {
+        "json": {
+          "output": {
+            "validacao_geral": "REPROVADO",
+            "documentos_validados": [
+              {
+                "tipo": "Nota Fiscal",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "Orçamento/Proposta Aprovada",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "Relatório de Atividades",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "CNDs do Fornecedor",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              }
+            ],
+            "documentos_faltantes": [
+              "Nota Fiscal",
+              "Orçamento/Proposta Aprovada",
+              "Relatório de Atividades",
+              "CNDs do Fornecedor"
+            ],
+            "pendencias_criticas": [
+              "Ausência de Nota Fiscal",
+              "Ausência de Orçamento/Proposta Aprovada",
+              "Ausência de Relatório de Atividades",
+              "Ausência das CNDs do Fornecedor"
+            ],
+            "pendencias_nao_criticas": [],
+            "termo_colaboracao_validado": false,
+            "valores_consistentes": false,
+            "datas_consistentes": false,
+            "pode_liberar_pagamento": false,
+            "motivo_bloqueio": "Ausência dos documentos obrigatórios para validação do pagamento",
+            "responsavel_faturamento": "",
+            "mensagem_correcao": "Favor enviar todos os documentos obrigatórios para validação: Nota Fiscal, Orçamento/Proposta Aprovada, Relatório de Atividades e Certidões (CNDs) do fornecedor.",
+            "recomendacao": "Encaminhar todos os documentos pendentes o quanto antes para evitar atraso no pagamento."
+          }
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Com Pendências": [
+      {
+        "json": {
+          "output": {
+            "validacao_geral": "REPROVADO",
+            "documentos_validados": [
+              {
+                "tipo": "Nota Fiscal",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "Orçamento/Proposta Aprovada",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "Relatório de Atividades",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "CNDs do Fornecedor",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              }
+            ],
+            "documentos_faltantes": [
+              "Nota Fiscal",
+              "Orçamento/Proposta Aprovada",
+              "Relatório de Atividades",
+              "CNDs do Fornecedor"
+            ],
+            "pendencias_criticas": [
+              "Ausência de Nota Fiscal",
+              "Ausência de Orçamento/Proposta Aprovada",
+              "Ausência de Relatório de Atividades",
+              "Ausência das CNDs do Fornecedor"
+            ],
+            "pendencias_nao_criticas": [],
+            "termo_colaboracao_validado": false,
+            "valores_consistentes": false,
+            "datas_consistentes": false,
+            "pode_liberar_pagamento": false,
+            "motivo_bloqueio": "Ausência dos documentos obrigatórios para validação do pagamento",
+            "responsavel_faturamento": "",
+            "mensagem_correcao": "Favor enviar todos os documentos obrigatórios para validação: Nota Fiscal, Orçamento/Proposta Aprovada, Relatório de Atividades e Certidões (CNDs) do fornecedor.",
+            "recomendacao": "Encaminhar todos os documentos pendentes o quanto antes para evitar atraso no pagamento."
+          },
+          "status_pagamento": "PENDENTE_DOCUMENTACAO",
+          "proximo_passo": "Solicitar correções/documentos faltantes ao fornecedor ou unidade"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Consolidar Pagamento": [
+      {
+        "json": {
+          "output": {
+            "validacao_geral": "REPROVADO",
+            "documentos_validados": [
+              {
+                "tipo": "Nota Fiscal",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "Orçamento/Proposta Aprovada",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "Relatório de Atividades",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              },
+              {
+                "tipo": "CNDs do Fornecedor",
+                "presente": false,
+                "valido": false,
+                "observacoes": [
+                  "Documento não apresentado"
+                ]
+              }
+            ],
+            "documentos_faltantes": [
+              "Nota Fiscal",
+              "Orçamento/Proposta Aprovada",
+              "Relatório de Atividades",
+              "CNDs do Fornecedor"
+            ],
+            "pendencias_criticas": [
+              "Ausência de Nota Fiscal",
+              "Ausência de Orçamento/Proposta Aprovada",
+              "Ausência de Relatório de Atividades",
+              "Ausência das CNDs do Fornecedor"
+            ],
+            "pendencias_nao_criticas": [],
+            "termo_colaboracao_validado": false,
+            "valores_consistentes": false,
+            "datas_consistentes": false,
+            "pode_liberar_pagamento": false,
+            "motivo_bloqueio": "Ausência dos documentos obrigatórios para validação do pagamento",
+            "responsavel_faturamento": "",
+            "mensagem_correcao": "Favor enviar todos os documentos obrigatórios para validação: Nota Fiscal, Orçamento/Proposta Aprovada, Relatório de Atividades e Certidões (CNDs) do fornecedor.",
+            "recomendacao": "Encaminhar todos os documentos pendentes o quanto antes para evitar atraso no pagamento."
+          },
+          "status_pagamento": "PENDENTE_DOCUMENTACAO",
+          "proximo_passo": "Solicitar correções/documentos faltantes ao fornecedor ou unidade"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Receber Docs Pagamento": {
+      "main": [
+        [
+          {
+            "node": "Contexto do Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contexto do Pagamento": {
+      "main": [
+        [
+          {
+            "node": "Agente Validador Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Validador Pagamento": {
+      "main": [
+        [
+          {
+            "node": "Resultado Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser JSON Pagamento": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agente Validador Pagamento",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado Pagamento": {
+      "main": [
+        [
+          {
+            "node": "Pagamento Liberado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Com Pendências",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pagamento Liberado": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Com Pendências": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar Pagamento": {
+      "main": [
+        [
+          {
+            "node": "Resposta Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Validador Pagamento",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "aeb4c0ad-0687-409f-a7e9-542d9cc6d75c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2fecef58d6bf43cf9041f65ddaf87c0c9a49f94544940cb5ccf72b8259d7a6cd"
+  },
+  "id": "lHXE7mByKSs6ygwcySMNB",
+  "tags": []
+}
